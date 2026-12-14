@@ -2,7 +2,9 @@ import Foundation
 
 /// Where a runner registers. Parsed from the `target` string in pool config.
 public enum GitHubTarget: Sendable, Equatable, CustomStringConvertible {
-    case org(String)
+    /// `runnerGroup`, when set, scopes runner *listing* to that org runner group, so a busy
+    /// org (hundreds of other runners) can't push this pool's runners off the first page.
+    case org(String, runnerGroup: Int? = nil)
     case repo(owner: String, name: String)
 
     public init(parsing raw: String) throws {
@@ -27,7 +29,7 @@ public enum GitHubTarget: Sendable, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .org(let o): return "org:\(o)"
+        case .org(let o, _): return "org:\(o)"
         case .repo(let owner, let name): return "repo:\(owner)/\(name)"
         }
     }
@@ -35,12 +37,21 @@ public enum GitHubTarget: Sendable, Equatable, CustomStringConvertible {
     /// REST path segment for the GitHub API (`orgs/{org}` or `repos/{owner}/{name}`).
     public var apiPath: String {
         switch self {
-        case .org(let o): return "orgs/\(o)"
+        case .org(let o, _): return "orgs/\(o)"
         case .repo(let owner, let name): return "repos/\(owner)/\(name)"
         }
     }
 
     public var isOrg: Bool { if case .org = self { return true }; return false }
+
+    /// REST path that lists this target's runners: the org runner group when one is set,
+    /// otherwise every runner on the org or repository.
+    public var runnersPath: String {
+        switch self {
+        case .org(let o, let group?): return "orgs/\(o)/actions/runner-groups/\(group)/runners"
+        default: return "\(apiPath)/actions/runners"
+        }
+    }
 }
 
 /// GitHub App + JIT-runner settings for a pool. Note there is no private-key path:
@@ -74,7 +85,11 @@ public struct GitHubConfig: Codable, Sendable, Equatable {
         self.scope = scope
     }
 
-    public func parsedTarget() throws -> GitHubTarget { try GitHubTarget(parsing: target) }
+    public func parsedTarget() throws -> GitHubTarget {
+        let parsed = try GitHubTarget(parsing: target)
+        if case .org(let o, _) = parsed { return .org(o, runnerGroup: runnerGroupId) }
+        return parsed
+    }
 }
 
 /// One pool of identical runners.

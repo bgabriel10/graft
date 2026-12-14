@@ -50,6 +50,13 @@ struct ConfigTests {
     @Test("target parsing: org and repo")
     func targetParsing() throws {
         #expect(try GitHubTarget(parsing: "org:acme") == .org("acme"))
+        #expect(GitHubTarget.org("acme").runnersPath == "orgs/acme/actions/runners")
+        #expect(GitHubTarget.org("acme", runnerGroup: 7).runnersPath == "orgs/acme/actions/runner-groups/7/runners")
+        #expect(GitHubTarget.org("acme", runnerGroup: 7).apiPath == "orgs/acme")
+        #expect(GitHubTarget.org("acme", runnerGroup: 7).description == "org:acme")
+        #expect(GitHubTarget.repo(owner: "acme", name: "widgets").runnersPath == "repos/acme/widgets/actions/runners")
+        #expect(try GitHubConfig(appId: 1, target: "org:acme", runnerGroupId: 7).parsedTarget() == .org("acme", runnerGroup: 7))
+        #expect(try GitHubConfig(appId: 1, target: "repo:acme/widgets", runnerGroupId: 1).parsedTarget() == .repo(owner: "acme", name: "widgets"))
         #expect(try GitHubTarget(parsing: "repo:acme/widgets") == .repo(owner: "acme", name: "widgets"))
         #expect(try GitHubTarget(parsing: "org:acme").apiPath == "orgs/acme")
         #expect(try GitHubTarget(parsing: "repo:acme/widgets").apiPath == "repos/acme/widgets")

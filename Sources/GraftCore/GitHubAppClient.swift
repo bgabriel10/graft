@@ -85,13 +85,12 @@ public struct GitHubAppClient: Sendable {
     /// Backs `graft runners list/prune`.
     public func listRunners(target: GitHubTarget) async throws -> [Runner] {
         let token = try await installationAccessToken(for: target)
-        let data = try await request(
-            "GET",
-            path: "\(target.apiPath)/actions/runners?per_page=100",
-            bearer: token
-        )
         struct Response: Decodable { let runners: [Runner] }
-        return try Self.snakeDecoder.decode(Response.self, from: data).runners
+        // Every page: a runner missing from the list reads as "finished" to the supervisor,
+        // and GitHub returns at most 100 per page.
+        return try await paged(target.runnersPath, bearer: token) {
+            try Self.snakeDecoder.decode(Response.self, from: $0).runners
+        }
     }
 
     /// Best-effort: the name of the job a runner is currently running, or nil. Repo targets
